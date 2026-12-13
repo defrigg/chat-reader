@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>อ่านแชทไลฟ์ TikTok</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="theme-color" content="#0f1115">
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --text:#e9ecf1; --mute:#9aa3b2; --accent:#fe2c55; --ok:#25c26e; --warn:#f0b429; --bad:#ff6b6b; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; font-family:"Sarabun","Leelawadee UI","Segoe UI",sans-serif; background:var(--bg); color:var(--text); font-size:17px; }
+  main { max-width:760px; margin:0 auto; padding:16px; display:grid; gap:14px; }
+  h1 { font-size:22px; margin:4px 0; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  input[type=text], input[type=password], input[type=number], select, textarea { background:#0f1218; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 12px; font:inherit; font-size:16px; }
+  input[type=text], input[type=password] { flex:1; min-width:170px; }
+  textarea { width:100%; min-height:60px; resize:vertical; }
+  select { max-width:60%; }
+  button { font:inherit; border:0; border-radius:10px; padding:10px 16px; min-height:44px; cursor:pointer; background:#2a2f3a; color:var(--text); }
+  button.primary { background:var(--accent); color:#fff; font-weight:600; }
+  button.big { width:100%; padding:16px; font-size:19px; }
+  .status { display:flex; align-items:center; gap:8px; color:var(--mute); }
+  .dot { width:10px; height:10px; border-radius:50%; background:#555; flex:none; }
+  .dot.live { background:var(--ok); } .dot.waiting { background:var(--warn); } .dot.error { background:var(--bad); }
+  label.opt { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-bottom:1px solid var(--line); }
+  .sub { color:var(--mute); font-size:14px; }
+  #log { max-height:46vh; overflow:auto; display:flex; flex-direction:column; gap:6px; }
+  .msg { padding:8px 10px; border-radius:10px; background:#12151b; overflow-wrap:anywhere; }
+  .msg b { color:#7cc4ff; margin-right:6px; }
+  .msg.speaking { outline:2px solid var(--accent); }
+  .msg.skipped { opacity:.45; }
+  .msg.skipped::after { content:" (ข้าม)"; color:var(--mute); font-size:13px; }
+  details summary { cursor:pointer; font-weight:600; min-height:32px; }
+  input[type=range] { flex:1; }
+  pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; color:var(--mute); max-height:200px; overflow:auto; }
+  .hidden { display:none !important; }
+  a { color:#7cc4ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔊 อ่านแชทไลฟ์ TikTok</h1>
+
+  <div class="card" id="unlockCard">
+    <button class="primary big" id="unlockBtn">แตะเพื่อเปิดเสียง</button>
+    <div class="sub" style="margin-top:8px">เปิดหน้านี้ค้างไว้ระหว่างไลฟ์ อย่าล็อกจอหรือสลับไปแอปอื่น</div>
+  </div>
+
+  <div class="card" id="keyCard">
+    <strong>API key ของ Euler Stream</strong>
+    <div class="sub" style="margin:4px 0 8px">ใช้สำหรับดึงแชทจาก TikTok สมัครฟรีที่ <a href="https://www.eulerstream.com" target="_blank" rel="noopener">eulerstream.com</a> · key จะเก็บไว้ในมือถือเครื่องนี้เท่านั้น</div>
+    <div class="row">
+      <input type="password" id="apiKey" placeholder="วาง API key ที่นี่" autocomplete="off">
+      <button id="showKey">ดู</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <input type="text" id="username" placeholder="ชื่อบัญชี TikTok เช่น @ชื่อร้าน" autocomplete="off" autocapitalize="off">
+      <button class="primary" id="connectBtn">เชื่อมต่อ</button>
+      <button id="stopBtn">หยุด</button>
+    </div>
+    <div class="status" style="margin-top:10px"><span class="dot" id="dot"></span><span id="statusText">ยังไม่ได้เชื่อมต่อ</span></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <strong>แชทล่าสุด</strong>
+      <div class="row">
+        <span class="sub" id="queueInfo">คิว 0</span>
+        <button id="pauseBtn">หยุดอ่านชั่วคราว</button>
+        <button id="skipBtn">ข้าม</button>
+      </div>
+    </div>
+    <div id="log" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>ตั้งค่าเสียงและตัวกรอง</summary>
+      <div style="margin-top:10px">
+        <label class="opt">เสียง <select id="voice"></select></label>
+        <label class="opt">ความเร็ว <span class="sub" id="rateVal"></span><input type="range" id="rate" min="-30" max="100" step="5"></label>
+        <label class="opt">ความดัง <span class="sub" id="volVal"></span><input type="range" id="volume" min="10" max="100" step="5"></label>
+        <label class="opt">อ่านชื่อคนพิมพ์ด้วย <input type="checkbox" id="readName"></label>
+        <label class="opt">ข้ามข้อความที่มีลิงก์ <input type="checkbox" id="skipLinks"></label>
+        <label class="opt">ข้ามข้อความซ้ำจากคนเดิม (30 วิ) <input type="checkbox" id="skipRepeat"></label>
+        <label class="opt">ตัดข้อความยาวเกิน (ตัวอักษร) <input type="number" id="maxLen" min="20" max="300" style="width:90px"></label>
+        <label class="opt">คิวค้างเกินนี้ ข้ามข้อความเก่า <input type="number" id="maxQueue" min="1" max="50" style="width:90px"></label>
+        <div style="padding:8px 0">ไม่อ่านข้อความที่มีคำเหล่านี้ <span class="sub">(คั่นด้วย ,)</span>
+          <textarea id="blockWords" placeholder="เช่น คำหยาบ, สแปม"></textarea></div>
+        <div style="padding:8px 0">ไม่อ่านแชทจากบัญชีเหล่านี้ <span class="sub">(คั่นด้วย ,)</span>
+          <textarea id="blockUsers" placeholder="เช่น @ชื่อร้าน"></textarea></div>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <strong>ลองเสียง</strong>
+    <div class="row" style="margin-top:8px">
+      <input type="text" id="testText" value="สนใจตัวนี้ค่ะ ราคาเท่าไหร่คะ">
+      <button id="testBtn">ทดสอบ</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>ข้อมูลสำหรับแก้ปัญหา</summary>
+      <div class="sub" style="margin-top:6px">ถ้าเชื่อมต่อแล้วแต่แชทไม่ขึ้น ให้แคปหน้าจอส่วนนี้ส่งให้ผู้ทำแอป</div>
+      <pre id="debug">ยังไม่มีข้อมูล</pre>
+    </details>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const DEFAULTS = { username:"", apiKey:"", voice:"", rate:10, volume:100, readName:true, skipLinks:true,
+  skipRepeat:true, maxLen:120, maxQueue:8, blockWords:"", blockUsers:"" };
+let stored = {};
+try { stored = JSON.parse(localStorage.getItem("ttcr-phone") || "{}"); } catch (e) {}
+const settings = Object.assign({}, DEFAULTS, stored);
+const save = () => { try { localStorage.setItem("ttcr-phone", JSON.stringify(settings)); } catch (e) {} };
+
+// ---------- settings UI ----------
+function showVals() { $("rateVal").textContent = (settings.rate >= 0 ? "+" : "") + settings.rate + "%"; $("volVal").textContent = settings.volume + "%"; }
+for (const k of Object.keys(DEFAULTS)) {
+  const el = $(k); if (!el || k === "voice") continue;
+  if (el.type === "checkbox") el.checked = settings[k]; else el.value = settings[k];
+  el.addEventListener("input", () => {
+    settings[k] = el.type === "checkbox" ? el.checked : (el.type === "range" || el.type === "number") ? Number(el.value) : el.value.trim();
+    save(); showVals();
+  });
+}
+showVals();
+$("showKey").onclick = () => { const k = $("apiKey"); k.type = k.type === "password" ? "text" : "password"; $("showKey").textContent = k.type === "password" ? "ดู" : "ซ่อน"; };
+
+// ---------- voices (the phone's own text-to-speech) ----------
+const synth = window.speechSynthesis;
+let thaiVoices = [];
+function loadVoices() {
+  if (!synth) return;
+  thaiVoices = synth.getVoices().filter(v => /^th/i.test(v.lang));
+  const sel = $("voice");
+  sel.innerHTML = "";
+  const def = document.createElement("option"); def.value = ""; def.textContent = "ภาษาไทย (ค่าเริ่มต้นของเครื่อง)"; sel.append(def);
+  thaiVoices.forEach(v => { const o = document.createElement("option"); o.value = v.voiceURI; o.textContent = v.name; sel.append(o); });
+  sel.value = thaiVoices.some(v => v.voiceURI === settings.voice) ? settings.voice : "";
+}
+if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
+$("voice").addEventListener("change", e => { settings.voice = e.target.value; save(); });
+
+// ---------- speaking queue ----------
+let unlocked = false, paused = false, speaking = null;
+const queue = [];
+
+let wakeLock = null;
+async function keepAwake() {
+  try { if ("wakeLock" in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.onrelease = () => { wakeLock = null; }; } } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && unlocked) keepAwake(); });
+
+$("unlockBtn").onclick = () => {
+  if (!synth) { setStatus("error", "เบราว์เซอร์นี้อ่านออกเสียงไม่ได้ ให้เปิดด้วย Chrome"); return; }
+  const u = new SpeechSynthesisUtterance("พร้อมอ่านแชทแล้ว"); u.lang = "th-TH"; applyVoice(u);
+  synth.speak(u);
+  unlocked = true; $("unlockCard").classList.add("hidden"); keepAwake(); pump();
+};
+
+function applyVoice(u) {
+  const v = thaiVoices.find(v => v.voiceURI === settings.voice) || thaiVoices[0];
+  if (v) u.voice = v;
+  u.lang = "th-TH"; u.rate = 1 + settings.rate / 100; u.volume = settings.volume / 100;
+}
+
+function cleanText(t) {
+  return t
+    .replace(/https?:\/\/\S+|www\.\S+/gi, " ลิงก์ ")
+    .replace(/\[[^\]]{1,20}\]/g, " ")
+    .replace(/\p{Extended_Pictographic}|️|‍/gu, " ")
+    .replace(/5{3,}/g, " ฮ่าฮ่า ")
+    .replace(/(.)\1{3,}/gu, "$1$1$1")
+    .replace(/\s+/g, " ").trim();
+}
+const lastByUser = new Map();
+function shouldSkip(m) {
+  const user = (m.username || "").toLowerCase();
+  const blockedUsers = settings.blockUsers.split(",").map(s => s.trim().replace(/^@/, "").toLowerCase()).filter(Boolean);
+  if (user && blockedUsers.includes(user)) return true;
+  const lower = m.text.toLowerCase();
+  if (settings.skipLinks && /https?:\/\/|www\./i.test(m.text)) return true;
+  if (settings.blockWords.split(",").map(s => s.trim().toLowerCase()).filter(Boolean).some(w => lower.includes(w))) return true;
+  if (settings.skipRepeat) {
+    const prev = lastByUser.get(user), now = Date.now();
+    if (prev && prev.text === m.text && now - prev.t < 30000) return true;
+    lastByUser.set(user, { text: m.text, t: now });
+  }
+  return !cleanText(m.text);
+}
+
+function addLog(m) {
+  const div = document.createElement("div"); div.className = "msg";
+  const b = document.createElement("b"); b.textContent = m.nickname || m.username || "ผู้ชม";
+  div.append(b, document.createTextNode(m.text));
+  const log = $("log"); log.prepend(div);
+  while (log.children.length > 80) log.lastChild.remove();
+  return div;
+}
+
+function enqueue(m) {
+  const el = addLog(m);
+  if (shouldSkip(m)) { el.classList.add("skipped"); return; }
+  let text = cleanText(m.text);
+  if (text.length > settings.maxLen) text = text.slice(0, settings.maxLen);
+  const name = cleanText(m.nickname || m.username || "");
+  queue.push({ el, speech: settings.readName && name ? `${name} พิมพ์ว่า ${text}` : text });
+  while (queue.length > settings.maxQueue) queue.shift().el.classList.add("skipped");
+  updateQueue(); pump();
+}
+function updateQueue() { $("queueInfo").textContent = "คิว " + queue.length; }
+
+let stopCurrent = () => {};
+function speak(text) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(guard); stopCurrent = () => {}; resolve(); } };
+    const u = new SpeechSynthesisUtterance(text); applyVoice(u);
+    u.onend = u.onerror = finish;
+    // some phones never fire onend: give up after a generous estimate
+    const guard = setTimeout(() => { synth.cancel(); finish(); }, 4000 + text.length * 250);
+    stopCurrent = () => { synth.cancel(); finish(); };
+    synth.speak(u);
+  });
+}
+async function pump() {
+  if (!unlocked || paused || speaking || !queue.length) return;
+  speaking = queue.shift(); updateQueue();
+  speaking.el.classList.add("speaking");
+  await speak(speaking.speech);
+  speaking.el.classList.remove("speaking");
+  speaking = null; pump();
+}
+$("skipBtn").onclick = () => stopCurrent();
+$("pauseBtn").onclick = () => {
+  paused = !paused; $("pauseBtn").textContent = paused ? "อ่านต่อ" : "หยุดอ่านชั่วคราว";
+  if (paused) stopCurrent(); else pump();
+};
+$("testBtn").onclick = () => enqueue({ nickname: "ทดสอบ", username: "_test_" + Date.now(), text: $("testText").value });
+
+// ---------- TikTok LIVE chat via Euler Stream WebSocket ----------
+let ws = null, wanted = false, retryTimer = null;
+function setStatus(kind, msg) { $("dot").className = "dot " + kind; $("statusText").textContent = msg; }
+
+function findChats(node, out, depth = 0) {
+  if (!node || typeof node !== "object" || depth > 6) return;
+  if (Array.isArray(node)) { node.forEach(n => findChats(n, out, depth + 1)); return; }
+  const type = String(node.type || node.method || node.event || "");
+  if (type && !/chat/i.test(type) && depth > 0) return;           // skip gifts, likes, pins, etc.
+  const text = typeof node.comment === "string" ? node.comment : (typeof node.content === "string" && node.user ? node.content : null);
+  if (text != null && (node.user || node.userInfo)) {
+    const u = node.user || node.userInfo;
+    out.push({ text, nickname: u.nickname || u.nickName || "", username: u.uniqueId || u.unique_id || u.displayId || "",
+               id: (node.common && (node.common.msgId || node.common.msg_id)) || node.msgId || null });
+    return;
+  }
+  for (const k of ["messages", "data", "events", "message", "payload"]) if (node[k]) findChats(node[k], out, depth + 1);
+}
+
+const seen = new Set();
+async function onMessage(e) {
+  let raw = e.data;
+  if (typeof raw !== "string") {
+    try { raw = await (raw.text ? raw.text() : new TextDecoder().decode(raw)); } catch (err) { raw = ""; }
+  }
+  $("debug").textContent = new Date().toLocaleTimeString("th-TH") + "\n" + raw.slice(0, 1500);
+  let data; try { data = JSON.parse(raw); } catch (err) { return; }
+  if (!/live/.test($("dot").className)) setStatus("live", `เชื่อมต่อไลฟ์ @${settings.username.replace(/^@/, "")} แล้ว`);
+  const chats = []; findChats(data, chats);
+  for (const c of chats) {
+    if (c.id) { if (seen.has(c.id)) continue; seen.add(c.id); if (seen.size > 500) seen.clear(); }
+    enqueue(c);
+  }
+}
+
+function retry(sec, msg) {
+  setStatus("waiting", msg);
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => { if (wanted) open(); }, sec * 1000);
+}
+
+function open() {
+  const user = settings.username.trim().replace(/^@/, "");
+  if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+  setStatus("waiting", `กำลังเชื่อมต่อ @${user} ...`);
+  const url = "wss://ws.eulerstream.com?uniqueId=" + encodeURIComponent(user) + "&apiKey=" + encodeURIComponent(settings.apiKey);
+  ws = new WebSocket(url);
+  ws.onopen = () => setStatus("waiting", `ต่อกับ @${user} แล้ว รอแชทแรก...`);
+  ws.onmessage = onMessage;
+  ws.onclose = ev => {
+    ws = null;
+    if (!wanted) return;
+    const c = ev.code;
+    if (c === 4404) retry(20, `@${user} ยังไม่ได้ไลฟ์ จะลองใหม่ทุก 20 วินาที`);
+    else if (c === 4005) retry(20, "ไลฟ์จบแล้ว จะรอเชื่อมต่อใหม่เมื่อเริ่มไลฟ์");
+    else if (c === 4401) { wanted = false; setStatus("error", "API key ไม่ถูกต้อง ตรวจแล้ววางใหม่อีกครั้ง"); }
+    else if (c === 4400) { wanted = false; setStatus("error", "ชื่อบัญชีหรือ API key ไม่ถูกต้อง (" + (ev.reason || c) + ")"); }
+    else if (c === 4429) retry(30, "เชื่อมต่อพร้อมกันหลายที่เกินไป จะลองใหม่ใน 30 วินาที");
+    else if (c === 4555) retry(1, "ครบ 8 ชั่วโมง กำลังเชื่อมต่อใหม่...");
+    else retry(10, "การเชื่อมต่อหลุด (" + c + ") จะลองใหม่ใน 10 วินาที");
+  };
+}
+
+$("connectBtn").onclick = () => {
+  settings.username = $("username").value.trim(); settings.apiKey = $("apiKey").value.trim(); save();
+  if (!settings.apiKey) { setStatus("error", "ใส่ API key ก่อน"); return; }
+  if (!settings.username.replace(/^@/, "")) { setStatus("error", "ใส่ชื่อบัญชี TikTok ก่อน"); return; }
+  wanted = true; open();
+};
+$("stopBtn").onclick = () => {
+  wanted = false; clearTimeout(retryTimer);
+  if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+  setStatus("", "หยุดเชื่อมต่อแล้ว");
+};
+$("username").addEventListener("keydown", e => { if (e.key === "Enter") $("connectBtn").click(); });
+if (settings.apiKey) $("keyCard").querySelector("strong").textContent = "API key ของ Euler Stream (บันทึกไว้แล้ว)";
+}
+</script>
+</body>
+</html>
